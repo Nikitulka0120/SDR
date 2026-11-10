@@ -1,5 +1,12 @@
+#define HAS_SDR
+
+#ifdef HAS_SDR
+
 #include <SoapySDR/Device.h>
 #include <SoapySDR/Formats.h>
+
+#endif
+
 #include <iostream>
 #include <vector>
 #include <string>
@@ -18,6 +25,11 @@
 
 #include "sdr_configures.h"
 #include "TX.h"
+
+
+#ifndef HAS_SDR
+#define DEFAULT_SIM_MTU 1920
+#endif
 
 struct TxBuffers
 {
@@ -49,9 +61,10 @@ void run_data_transmition(SDRconfig &SDR_config,
 
     std::vector<int16_t> rx_buffer(2 * rx_mtu); // Буфер приема
 
+#ifdef HAS_SDR
     SoapySDRDevice_activateStream(Soapy_config.sdr, Soapy_config.rxStream, 0, 0, 0);
     SoapySDRDevice_activateStream(Soapy_config.sdr, Soapy_config.txStream, 0, 0, 0);
-
+#endif
     std::cout << "Start test..." << std::endl;
     const long timeoutUs = 400000; // arbitrarily chosen (взяли из srsRAN)
 
@@ -59,6 +72,7 @@ void run_data_transmition(SDRconfig &SDR_config,
 
     // Открытие файла если режим sdr == rx
     FILE *file = nullptr;
+#ifdef HAS_SDR
     if (strcmp(SDR_config.mode, "rx") == 0)
     {
         const char *filename_Rx = "pluto1.pcm";
@@ -70,7 +84,15 @@ void run_data_transmition(SDRconfig &SDR_config,
             return;
         }
     }
-
+#else
+    const char *sim_filename = "pluto1.pcm";
+    file = fopen(sim_filename, "rb");
+    if (file == NULL)
+    {
+        printf("Ошибка: не удалось открыть файл с записанными сэмплами: %s\n", sim_filename);
+        return;
+    }
+#endif
     /* Количество прочитанных буфферов, для "Прореживания"
     передачи буферов */
     size_t buffers_read = 0;
@@ -78,11 +100,14 @@ void run_data_transmition(SDRconfig &SDR_config,
     // Основной цикл, tx читает и передает, rx читает и пишет в файл
     while (running)
     {
-        void *rx_buffs[] = {rx_buffer.data()};
-        int flags;
-        long long timeNs;
+        int sr = 0;
+        int flags = 0;
+        long long timeNs = 0;
 
-        int sr = SoapySDRDevice_readStream(Soapy_config.sdr, Soapy_config.rxStream,
+#ifdef HAS_SDR
+        void *rx_buffs[] = {rx_buffer.data()};
+
+        sr = SoapySDRDevice_readStream(Soapy_config.sdr, Soapy_config.rxStream,
                                            rx_buffs, rx_mtu, &flags, &timeNs, timeoutUs);
         if (sr < 0)
         {
@@ -100,9 +125,32 @@ void run_data_transmition(SDRconfig &SDR_config,
         {
             fwrite(rx_buffer.data(), 2 * static_cast<size_t>(sr) * sizeof(int16_t), 1, file);
         }
+#else
+        // Чтение из записанного файла
+        size_t samples_read = fread(rx_buffer.data(), 2 * sizeof(int16_t), rx_mtu, file);
+
+        if (samples_read == 0)
+        {
+            if (feof(file))
+            {
+                fseek(file, 0, SEEK_SET);
+                samples_read = fread(rx_buffer.data(), 2 * sizeof(int16_t), rx_mtu, file);
+                if (samples_read == 0)
+                    break;
+            }
+            else
+            {
+                printf("Ошибка чтения файла сэмплов\n");
+                break;
+            }
+        }
+        sr = (int)samples_read;
+        timeNs = last_time + 1000000;
+#endif
         last_time = timeNs;
         buffers_read++;
 
+#ifdef HAS_SDR
         if (strcmp(SDR_config.mode, "tx") == 0)
         {
             if (buffers_read % 2 == 0)
@@ -142,8 +190,8 @@ void run_data_transmition(SDRconfig &SDR_config,
                 }
             }
         }
-    }
-
+#endif
+}
     if (file)
     {
         fclose(file);
@@ -159,9 +207,10 @@ int main(int argc, char *argv[])
     {
         return EXIT_FAILURE;
     };
-
-    // настройка аргументов SoapySDR
     SoapyConfig Soapy_config;
+#ifdef HAS_SDR
+    // настройка аргументов SoapySDR
+    
     if (set_soapy_args(&SDR_config, &Soapy_config, "uri") != 0)
     {
         return EXIT_FAILURE;
@@ -178,6 +227,8 @@ int main(int argc, char *argv[])
     {
         return EXIT_FAILURE;
     };
+
+#endif
 
     //инициализация sdl
     SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER);
@@ -199,9 +250,15 @@ int main(int argc, char *argv[])
     ImGui_ImplSDL2_InitForOpenGL(window, gl_context);
     ImGui_ImplOpenGL3_Init("#version 330");
 
+#ifdef HAS_SDR
     // Получение MTU, в нашем случае - размер буферов.
     size_t rx_mtu = SoapySDRDevice_getStreamMTU(Soapy_config.sdr, Soapy_config.rxStream);
     size_t tx_mtu = SoapySDRDevice_getStreamMTU(Soapy_config.sdr, Soapy_config.txStream);
+#else
+    printf("Запущена отладка приемника с использованием файла с семплами.\n");
+    size_t tx_mtu = DEFAULT_SIM_MTU;
+    size_t rx_mtu = 2 * DEFAULT_SIM_MTU;
+#endif
     std::cout << "MTU - TX: " << tx_mtu << ", RX: " << rx_mtu << std::endl;
 
     bool running = true;
@@ -273,7 +330,10 @@ ImGui::End();
     {
         sdr_thread.join();
     }
+
+#ifdef HAS_SDR
     // Основной цикл, tx читает и передает, rx читает и пишет в файл
     stop_streaming_and_clear(&Soapy_config);
+#endif
     return EXIT_SUCCESS;
 }
