@@ -5,11 +5,15 @@
 static const int16_t h[SPS] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 
 // Генератор битовой последовательности
-void generate_bits(uint8_t *bits, size_t num_bits)
+void generate_bits(uint8_t *bits, size_t total_bits, const char *str, size_t str_len)
 {
-    for (size_t i = 0; i < num_bits; i++)
+    if (str_len == 0) return;
+
+    for (size_t bit_idx = 0; bit_idx < total_bits; ++bit_idx)
     {
-        bits[i] = rand() & 1; // 0 или 1
+        size_t char_idx = (bit_idx / 8) % str_len;
+        int bit_pos = 7 - (bit_idx % 8);
+        bits[bit_idx] = (static_cast<uint8_t>(str[char_idx]) >> bit_pos) & 1;
     }
 }
 

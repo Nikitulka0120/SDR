@@ -1,4 +1,4 @@
-#define HAS_SDR
+// #define HAS_SDR
 
 #ifdef HAS_SDR
 
@@ -12,6 +12,7 @@
 #include <string>
 #include <cstring>
 #include <cstdint>
+#include <atomic>
 
 // imgui
 #include <GL/glew.h>
@@ -26,24 +27,33 @@
 #include "sdr_configures.h"
 #include "TX.h"
 
-
 #ifndef HAS_SDR
 #define DEFAULT_SIM_MTU 1920
 #endif
 
 struct TxBuffers
 {
-    std::vector<uint8_t> tx_bits;   // сырой буфер бит
-    std::vector<int16_t> mod_symbols;  // выход с маппера
+    std::vector<uint8_t> tx_bits;        // сырой буфер бит
+    std::vector<int16_t> mod_symbols;    // выход с маппера
     std::vector<int16_t> upsampled_buff; // выход с нулями
-    std::vector<int16_t> tx_buff; // готовый буфер на отправку
+    std::vector<int16_t> tx_buff;        // готовый буфер на отправку
+};
+
+struct PlotData
+{
+    static constexpr size_t MAX_POINTS = 4096;
+    float i_samples[2][MAX_POINTS]{};
+    float q_samples[2][MAX_POINTS]{};
+    size_t count[2]{0, 0};
+    std::atomic<int> ready_idx{0};
 };
 
 void run_data_transmition(SDRconfig &SDR_config,
                           SoapyConfig &Soapy_config,
                           size_t rx_mtu,
                           size_t tx_mtu,
-                          bool &running)
+                          PlotData &plot_data,
+                          std::atomic<bool> &running)
 {
     size_t total_samples = tx_mtu;            // Столько комплексных сэмплов отдаем в ЦАП
     size_t num_symbols = total_samples / SPS; // Число полезных символов
@@ -96,6 +106,8 @@ void run_data_transmition(SDRconfig &SDR_config,
     /* Количество прочитанных буфферов, для "Прореживания"
     передачи буферов */
     size_t buffers_read = 0;
+    const char *string_to_tx = "Hello_world!";
+    const size_t string_size = strlen(string_to_tx);
 
     // Основной цикл, tx читает и передает, rx читает и пишет в файл
     while (running)
@@ -108,7 +120,7 @@ void run_data_transmition(SDRconfig &SDR_config,
         void *rx_buffs[] = {rx_buffer.data()};
 
         sr = SoapySDRDevice_readStream(Soapy_config.sdr, Soapy_config.rxStream,
-                                           rx_buffs, rx_mtu, &flags, &timeNs, timeoutUs);
+                                       rx_buffs, rx_mtu, &flags, &timeNs, timeoutUs);
         if (sr < 0)
         {
             continue;
@@ -146,9 +158,24 @@ void run_data_transmition(SDRconfig &SDR_config,
         }
         sr = (int)samples_read;
         timeNs = last_time + 1000000;
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
 #endif
         last_time = timeNs;
         buffers_read++;
+        if (strcmp(SDR_config.mode, "rx") == 0 && sr > 0)
+        {
+            int write_idx = 1 - plot_data.ready_idx.load(std::memory_order_acquire);
+            size_t points_to_plot = std::min(static_cast<size_t>(sr), PlotData::MAX_POINTS);
+            plot_data.count[write_idx] = points_to_plot;
+
+            for (size_t k = 0; k < points_to_plot; ++k)
+            {
+                plot_data.i_samples[write_idx][k] = static_cast<float>(rx_buffer[2 * k]);     // I
+                plot_data.q_samples[write_idx][k] = static_cast<float>(rx_buffer[2 * k + 1]); // Q
+            }
+
+            plot_data.ready_idx.store(write_idx, std::memory_order_release);
+        }
 
 #ifdef HAS_SDR
         if (strcmp(SDR_config.mode, "tx") == 0)
@@ -159,7 +186,7 @@ void run_data_transmition(SDRconfig &SDR_config,
                 long long tx_time = timeNs + (4 * 1000 * 1000);
 
                 // Генерируем массив случайных бит
-                generate_bits(tx.tx_bits.data(), num_bits);
+                generate_bits(tx.tx_bits.data(), num_bits, string_to_tx, string_size);
 
                 // Модулируем биты в комплексные сэмплы (BPSK или QPSK)
                 if (strcmp(SDR_config.mod_type, "qpsk") == 0)
@@ -191,7 +218,7 @@ void run_data_transmition(SDRconfig &SDR_config,
             }
         }
 #endif
-}
+    }
     if (file)
     {
         fclose(file);
@@ -210,7 +237,7 @@ int main(int argc, char *argv[])
     SoapyConfig Soapy_config;
 #ifdef HAS_SDR
     // настройка аргументов SoapySDR
-    
+
     if (set_soapy_args(&SDR_config, &Soapy_config, "uri") != 0)
     {
         return EXIT_FAILURE;
@@ -228,29 +255,6 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     };
 
-#endif
-
-    //инициализация sdl
-    SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER);
-    SDL_Window* window = SDL_CreateWindow(
-        "DSP", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        1024, 768, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
-    SDL_GLContext gl_context = SDL_GL_CreateContext(window);
-
-    // Инициализация контекста Dear Imgui
-    ImGui::CreateContext();
-    ImPlot::CreateContext();
-
-    ImGuiIO& io = ImGui::GetIO(); (void)io;
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;     // Включить Keyboard Controls
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Включить Gamepad Controls
-    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;         // Включить Docking
-
-    // 2.1) Привязка Imgui к SDL2 и OpenGl backend'ам
-    ImGui_ImplSDL2_InitForOpenGL(window, gl_context);
-    ImGui_ImplOpenGL3_Init("#version 330");
-
-#ifdef HAS_SDR
     // Получение MTU, в нашем случае - размер буферов.
     size_t rx_mtu = SoapySDRDevice_getStreamMTU(Soapy_config.sdr, Soapy_config.rxStream);
     size_t tx_mtu = SoapySDRDevice_getStreamMTU(Soapy_config.sdr, Soapy_config.txStream);
@@ -260,70 +264,115 @@ int main(int argc, char *argv[])
     size_t rx_mtu = 2 * DEFAULT_SIM_MTU;
 #endif
     std::cout << "MTU - TX: " << tx_mtu << ", RX: " << rx_mtu << std::endl;
+    PlotData plot_data;
 
-    bool running = true;
+    std::atomic<bool> running{true};
     std::thread sdr_thread(run_data_transmition,
                            std::ref(SDR_config),
                            std::ref(Soapy_config),
                            rx_mtu,
                            tx_mtu,
+                           std::ref(plot_data),
                            std::ref(running));
 
     // график
-if((strcmp(SDR_config.mode, "rx") == 0)){
+    if ((strcmp(SDR_config.mode, "rx") == 0))
+    {
+        // инициализация sdl
+        SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER);
+        SDL_Window *window = SDL_CreateWindow(
+            "DSP", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            1024, 768, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+        SDL_GLContext gl_context = SDL_GL_CreateContext(window);
 
+        // Инициализация контекста Dear Imgui
+        ImGui::CreateContext();
+        ImPlot::CreateContext();
 
-    bool gui_running = true;
-    while (gui_running) {
+        ImGuiIO &io = ImGui::GetIO();
+        (void)io;
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; // Включить Keyboard Controls
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;  // Включить Gamepad Controls
+        io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;     // Включить Docking
 
-        // 3.0) Обработка event'ов (inputs, window resize, mouse moving, etc.);
-        SDL_Event event;
-        while (SDL_PollEvent(&event)) {
-            std::cout << "Processing some event: "<< event.type << std::endl;
-            ImGui_ImplSDL2_ProcessEvent(&event);
-            if (event.type == SDL_QUIT) {
-                gui_running = false;
+        ImGui_ImplSDL2_InitForOpenGL(window, gl_context);
+        ImGui_ImplOpenGL3_Init("#version 330");
+
+        bool gui_running = true;
+        while (gui_running)
+        {
+            SDL_Event event;
+            while (SDL_PollEvent(&event))
+            {
+                std::cout << "Processing some event: " << event.type << std::endl;
+                ImGui_ImplSDL2_ProcessEvent(&event);
+                if (event.type == SDL_QUIT)
+                {
+                    gui_running = false;
+                }
             }
+
+            int read_idx = plot_data.ready_idx.load(std::memory_order_acquire);
+            size_t num_points = plot_data.count[read_idx];
+            const float *i_ptr = plot_data.i_samples[read_idx];
+            const float *q_ptr = plot_data.q_samples[read_idx];
+
+            ImGui_ImplOpenGL3_NewFrame();
+            ImGui_ImplSDL2_NewFrame();
+            ImGui::NewFrame();
+            ImGui::DockSpaceOverViewport(0, nullptr, ImGuiDockNodeFlags_None);
+
+            ImGui::Begin("Constellation");
+            if (ImPlot::BeginPlot("Scatter Plot", ImVec2(-1, -1)))
+            {
+                ImPlot::SetupAxes("I", "Q");
+                ImPlot::SetupAxisLimits(ImAxis_X1, -2000, 2000, ImGuiCond_Once);
+                ImPlot::SetupAxisLimits(ImAxis_Y1, -2000, 2000, ImGuiCond_Once);
+                if (num_points > 0)
+                {
+                    ImPlot::PlotScatter("IQ", i_ptr, q_ptr, num_points);
+                }
+                ImPlot::EndPlot();
+            }
+            ImGui::End();
+
+            ImGui::Begin("Waveform");
+            if (ImPlot::BeginPlot("Time Domain", ImVec2(-1, -1)))
+            {
+                ImPlot::SetupAxes("Sample", "Amplitude");
+                ImPlot::SetupAxisLimits(ImAxis_Y1, -2000, 2000, ImGuiCond_Once);
+                if (num_points > 0)
+                {
+                    ImPlot::PlotLine("I", i_ptr, num_points);
+                    ImPlot::PlotLine("Q", q_ptr, num_points);
+                }
+                ImPlot::EndPlot();
+            }
+            ImGui::End();
+
+            // 3.3) Отправляем на рендер;
+            ImGui::Render();
+            glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+
+            SDL_GL_SwapWindow(window);
         }
 
-        // 3.1) Начинаем создавать новый фрейм;
-        ImGui_ImplOpenGL3_NewFrame();
-        ImGui_ImplSDL2_NewFrame();
-        ImGui::NewFrame();
-        ImGui::DockSpaceOverViewport(0, nullptr, ImGuiDockNodeFlags_None);
-
-        ImGui::Begin("My Window");
-            if (ImPlot::BeginPlot("Scatter Plot")) {
-        ImPlot::PlotScatter("Data 1", xs1, ys1, 100);
-        ImPlot::PlotScatter("Data 2", xs2, ys2, 50, {
-            ImPlotProp_Marker, ImPlotMarker_Square,
-            ImPlotProp_MarkerSize, 6,
-            ImPlotProp_LineColor, GetColormapColor(1),
-            ImPlotProp_FillColor, GetColormapColor(1),
-            ImPlotProp_FillAlpha, 0.25f
-        });
-        ImPlot::EndPlot();
+        // 4) Закрываем приложение безопасно.
+        ImGui_ImplOpenGL3_Shutdown();
+        ImGui_ImplSDL2_Shutdown();
+        ImPlot::DestroyContext();
+        ImGui::DestroyContext();
+        SDL_GL_DeleteContext(gl_context);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
     }
-ImGui::End();
-
-        // 3.3) Отправляем на рендер;
-        ImGui::Render();
-        glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-
-        SDL_GL_SwapWindow(window);
+    else
+    {
+        std::cout << "TX активен. Нажмите Enter для завершения передачи." << std::endl;
+        std::cin.get();
     }
-
-    // 4) Закрываем приложение безопасно.
-    ImGui_ImplOpenGL3_Shutdown();
-    ImGui_ImplSDL2_Shutdown();
-    ImPlot::DestroyContext();
-    ImGui::DestroyContext();
-    SDL_GL_DeleteContext(gl_context);
-    SDL_DestroyWindow(window);
-    SDL_Quit();
-}
 
     running = false;
     if (sdr_thread.joinable())
