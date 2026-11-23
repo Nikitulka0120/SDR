@@ -19,5 +19,9 @@ struct PlotData
     float i_samples[2][MAX_POINTS]{};
     float q_samples[2][MAX_POINTS]{};
     size_t count[2]{0, 0};
+
+    float sym_i[2][MAX_POINTS]{};
+    float sym_q[2][MAX_POINTS]{};
+    size_t sym_count[2]{0, 0};
     std::atomic<int> ready_idx{0};
 };

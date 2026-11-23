@@ -122,28 +122,41 @@ void run_gui(PlotData &plot_data, AppSettings &settings)
         // Панель настроек
         render_settings_panel(settings, &settings.show_settings_panel);
 
-        // Окно Созвездия (Constellation)
-        ImGui::Begin("Constellation (I/Q)");
-        if (ImPlot::BeginPlot("##ScatterPlot", ImVec2(-1, -1), ImPlotFlags_Crosshairs))
-        {
-            ImPlot::SetupAxes("In-Phase (I)", "Quadrature (Q)");
-            if (settings.autoscale_constellation)
-            {
-                ImPlot::SetupAxesLimits(-settings.constellation_scale, settings.constellation_scale,
-                                        -settings.constellation_scale, settings.constellation_scale, ImPlotCond_Always);
-            }
-            else
-            {
-                ImPlot::SetupAxesLimits(-settings.constellation_scale, settings.constellation_scale,
-                                        -settings.constellation_scale, settings.constellation_scale, ImPlotCond_Once);
-            }
+        size_t num_syms = plot_data.sym_count[read_idx];
+        const float *sym_i_ptr = plot_data.sym_i[read_idx];
+        const float *sym_q_ptr = plot_data.sym_q[read_idx];
 
+        // Окно Созвездия (Constellation)
+        ImGui::Begin("Raw / Filtered IQ");
+        if (ImPlot::BeginPlot("##RawScatter", ImVec2(-1, -1), ImPlotFlags_Crosshairs))
+        {
+            ImPlot::SetupAxes("I", "Q");
+            ImPlot::SetupAxesLimits(-settings.constellation_scale, settings.constellation_scale,
+                                    -settings.constellation_scale, settings.constellation_scale, ImPlotCond_Once);
             if (num_points > 0)
             {
                 ImPlotSpec spec;
                 spec.Marker = ImPlotMarker_Circle;
                 spec.MarkerSize = settings.marker_size;
-                ImPlot::PlotScatter("IQ Samples", i_ptr, q_ptr, static_cast<int>(num_points), spec);
+                ImPlot::PlotScatter("Raw Stream", i_ptr, q_ptr, static_cast<int>(num_points), spec);
+            }
+            ImPlot::EndPlot();
+        }
+        ImGui::End();
+
+        // Синхронизированные символы
+        ImGui::Begin("Synchronized Symbols (Constellation)");
+        if (ImPlot::BeginPlot("##SyncScatter", ImVec2(-1, -1), ImPlotFlags_Crosshairs))
+        {
+            ImPlot::SetupAxes("In-Phase (I)", "Quadrature (Q)");
+            ImPlot::SetupAxesLimits(-settings.constellation_scale, settings.constellation_scale,
+                                    -settings.constellation_scale, settings.constellation_scale, ImPlotCond_Once);
+            if (num_syms > 0)
+            {
+                ImPlotSpec spec;
+                spec.Marker = ImPlotMarker_Circle;
+                spec.MarkerSize = settings.marker_size + 1.5f; // сделаем точки чуть крупнее
+                ImPlot::PlotScatter("Recovered Symbols", sym_i_ptr, sym_q_ptr, static_cast<int>(num_syms), spec);
             }
             ImPlot::EndPlot();
         }

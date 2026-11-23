@@ -77,6 +77,7 @@ void run_data_transmition(SDRconfig &SDR_config,
 
     std::vector<int16_t> rx_buffer(2 * rx_mtu);        // Буфер приема
     std::vector<int16_t> shaped_rx_buffer(2 * rx_mtu); // Буфер после свертки на приеме
+    std::vector<int16_t> time_synced_buff((2 * total_samples) / SPS);
 
 #ifdef HAS_SDR
     SoapySDRDevice_activateStream(Soapy_config.sdr, Soapy_config.rxStream, 0, 0, 0);
@@ -211,11 +212,6 @@ void run_data_transmition(SDRconfig &SDR_config,
                 fwrite(shaped_rx_buffer.data(), 2 * sizeof(int16_t), (size_t)sr, shaped_file);
             }
 
-            if (start_idx >= 0)
-            {
-                std::cout << "Найдено начало буфера на индексе:" << start_idx << std::endl;
-            }
-
             int write_idx = 1 - plot_data.ready_idx.load(std::memory_order_acquire);
             size_t max_req = static_cast<size_t>(settings.display_points > 0 ? settings.display_points : PlotData::MAX_POINTS);
             size_t points_to_plot = std::min({static_cast<size_t>(sr), PlotData::MAX_POINTS, max_req});
@@ -225,6 +221,25 @@ void run_data_transmition(SDRconfig &SDR_config,
             {
                 plot_data.i_samples[write_idx][k] = static_cast<float>(rx_buffer[2 * k]);     // I
                 plot_data.q_samples[write_idx][k] = static_cast<float>(rx_buffer[2 * k + 1]); // Q
+            }
+
+            size_t samples_in_pkg = total_samples;
+            if (start_idx >= 0)
+            {
+                error_correction(shaped_rx_buffer.data(), time_synced_buff.data(), samples_in_pkg, start_idx);
+
+                size_t num_symbols = total_samples / SPS; // количество символов в пакете
+                size_t sym_pts = std::min(num_symbols, PlotData::MAX_POINTS);
+                plot_data.sym_count[write_idx] = sym_pts;
+                for (size_t k = 0; k < sym_pts; ++k)
+                {
+                    plot_data.sym_i[write_idx][k] = static_cast<float>(time_synced_buff[2 * k]);
+                    plot_data.sym_q[write_idx][k] = static_cast<float>(time_synced_buff[2 * k + 1]);
+                }
+            }
+            else
+            {
+                plot_data.sym_count[write_idx] = 0;
             }
 
             plot_data.ready_idx.store(write_idx, std::memory_order_release);

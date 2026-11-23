@@ -3,7 +3,6 @@
 #include <math.h>
 #include "RX.h"
 
-
 static const int16_t h[SPS] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 
 void matched_filter(const int16_t *input_signal, int16_t *out_signal, size_t total_samples)
@@ -23,12 +22,12 @@ void matched_filter(const int16_t *input_signal, int16_t *out_signal, size_t tot
             }
         }
 
-        out_signal[2 * n] = (int16_t)acc_i/SPS;
-        out_signal[2 * n + 1] = (int16_t)acc_q/SPS;
+        out_signal[2 * n] = (int16_t)acc_i / SPS;
+        out_signal[2 * n + 1] = (int16_t)acc_q / SPS;
     }
 }
 
-int64_t find_packet_start(const int16_t *shaped_rx, size_t total_samples, int64_t threshold_power)
+int find_packet_start(const int16_t *shaped_rx, size_t total_samples, int64_t threshold_power)
 {
     const size_t confirm_samples = 5;
     size_t counter = 0;
@@ -51,4 +50,38 @@ int64_t find_packet_start(const int16_t *shaped_rx, size_t total_samples, int64_
         }
     }
     return -1;
+}
+
+int ted(const int16_t *shaped_rx, size_t samples_in_pkg, int start_index)
+{
+    int64_t error_accumulator = 0;
+    size_t count = 0;
+    int64_t power_accumulator = 0;
+
+    for (int i = start_index; i < start_index + samples_in_pkg - SPS; i += SPS)
+    {
+        int64_t I_error = (shaped_rx[2 * (i + SPS / 2)] * (shaped_rx[2 * (i + SPS)] - shaped_rx[2 * i]));
+        int64_t Q_error = (shaped_rx[2 * (i + SPS / 2) + 1] * (shaped_rx[2 * (i + SPS) + 1] - shaped_rx[2 * i + 1]));
+        error_accumulator += (I_error + Q_error);
+        power_accumulator += (shaped_rx[2 * i] * shaped_rx[2 * i] + shaped_rx[2 * i + 1] * shaped_rx[2 * i + 1]);
+        count++;
+    }
+
+    double norm_error = (double)error_accumulator / (double)power_accumulator;
+    double error_in_samples = norm_error * (SPS / 2.0);
+    if (power_accumulator == 0 || count == 0)
+        return 0;
+    return static_cast<int>(std::round(error_in_samples));
+}
+
+void error_correction(const int16_t *shaped_rx, int16_t *result_array, size_t samples_in_pkg, int start_index)
+{
+    int error = ted(shaped_rx, samples_in_pkg, start_index);
+    size_t out_idx = 0;
+    for (int i = start_index; i < start_index + samples_in_pkg - SPS; i += SPS)
+    {
+        result_array[2 * out_idx] = shaped_rx[2 * (i + error)];
+        result_array[2 * out_idx + 1] = shaped_rx[2 * (i + error) + 1];
+        out_idx++;
+    }
 }
