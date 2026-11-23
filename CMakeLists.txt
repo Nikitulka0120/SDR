@@ -57,6 +57,7 @@ set(MAIN_SOURCE_FILES
     src/sdr_backend.cpp
     src/sdr_ui.cpp
     src/sdr_settings_panel.cpp
+    src/receiver.cpp
 )
 
 # Добавляем исполняемый файл

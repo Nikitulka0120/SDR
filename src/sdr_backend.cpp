@@ -1,5 +1,6 @@
 #include "sdr_backend.h"
 #include "TX.h"
+#include "RX.h"
 
 #ifdef HAS_SDR
 #include <SoapySDR/Device.h>
@@ -74,7 +75,8 @@ void run_data_transmition(SDRconfig &SDR_config,
     tx.upsampled_buff.resize(2 * total_samples);
     tx.tx_buff.resize(2 * total_samples);
 
-    std::vector<int16_t> rx_buffer(2 * rx_mtu); // Буфер приема
+    std::vector<int16_t> rx_buffer(2 * rx_mtu);        // Буфер приема
+    std::vector<int16_t> shaped_rx_buffer(2 * rx_mtu); // Буфер после свертки на приеме
 
 #ifdef HAS_SDR
     SoapySDRDevice_activateStream(Soapy_config.sdr, Soapy_config.rxStream, 0, 0, 0);
@@ -87,6 +89,7 @@ void run_data_transmition(SDRconfig &SDR_config,
 
     // Открытие файла если режим sdr == rx
     FILE *file = nullptr;
+    FILE *shaped_file = nullptr;
 #ifdef HAS_SDR
     if (strcmp(SDR_config.mode, "rx") == 0)
     {
@@ -95,6 +98,14 @@ void run_data_transmition(SDRconfig &SDR_config,
         if (!file)
         {
             std::cerr << "Не удалось открыть файл pluto1.pcm для записи" << std::endl;
+            stop_streaming_and_clear(&Soapy_config);
+            return;
+        }
+        const char *shaped_filename = "filtred_rx.pcm";
+        shaped_file = fopen(shaped_filename, "wb");
+        if (!shaped_file)
+        {
+            std::cerr << "Не удалось открыть файл filtred_rx.pcm для записи" << std::endl;
             stop_streaming_and_clear(&Soapy_config);
             return;
         }
@@ -107,11 +118,19 @@ void run_data_transmition(SDRconfig &SDR_config,
         printf("Ошибка: не удалось открыть файл с записанными сэмплами: %s\n", sim_filename);
         return;
     }
+    const char *shaped_filename = "filtred_rx.pcm";
+    shaped_file = fopen(shaped_filename, "wb");
+    if (!shaped_file)
+    {
+        std::cerr << "Не удалось открыть файл filtred_rx.pcm для записи" << std::endl;
+        stop_streaming_and_clear(&Soapy_config);
+        return;
+    }
 #endif
     /* Количество прочитанных буфферов, для "Прореживания"
     передачи буферов */
     size_t buffers_read = 0;
-
+    int64_t power_thresh = 150;
     // Основной цикл, tx читает и передает, rx читает и пишет в файл
     while (running)
     {
@@ -180,8 +199,23 @@ void run_data_transmition(SDRconfig &SDR_config,
 #endif
         last_time = timeNs;
         buffers_read++;
+
         if (strcmp(SDR_config.mode, "rx") == 0 && sr > 0)
         {
+            int start_idx = find_packet_start(rx_buffer.data(), (size_t)sr, power_thresh);
+
+            matched_filter(rx_buffer.data(), shaped_rx_buffer.data(), (size_t)sr);
+
+            if (shaped_file != NULL && sr > 0)
+            {
+                fwrite(shaped_rx_buffer.data(), 2 * sizeof(int16_t), (size_t)sr, shaped_file);
+            }
+
+            if (start_idx >= 0)
+            {
+                std::cout << "Найдено начало буфера на индексе:" << start_idx << std::endl;
+            }
+
             int write_idx = 1 - plot_data.ready_idx.load(std::memory_order_acquire);
             size_t max_req = static_cast<size_t>(settings.display_points > 0 ? settings.display_points : PlotData::MAX_POINTS);
             size_t points_to_plot = std::min({static_cast<size_t>(sr), PlotData::MAX_POINTS, max_req});
@@ -206,7 +240,8 @@ void run_data_transmition(SDRconfig &SDR_config,
 
                 bool use_qpsk = (settings.mod_type_idx == 1) || (strcmp(SDR_config.mod_type, "qpsk") == 0);
                 size_t eff_bits = use_qpsk ? (num_symbols * 2) : num_symbols;
-                if (tx.tx_bits.size() < eff_bits) tx.tx_bits.resize(eff_bits);
+                if (tx.tx_bits.size() < eff_bits)
+                    tx.tx_bits.resize(eff_bits);
 
                 // Генерируем массив случайных бит
                 generate_bits(tx.tx_bits.data(), eff_bits, string_to_tx, string_size);
@@ -245,6 +280,10 @@ void run_data_transmition(SDRconfig &SDR_config,
     if (file)
     {
         fclose(file);
+    }
+    if (shaped_file)
+    {
+        fclose(shaped_file);
     }
 }
 

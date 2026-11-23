@@ -1,12 +1,12 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-data = np.fromfile("build/filtered_rx.pcm", dtype=np.int16)
+data = np.fromfile("build/filtred_rx.pcm", dtype=np.int16)
 
 i_filt = data[0::2]
 q_filt = data[1::2]
 
-n_samples = min(10000, len(i_filt))
+n_samples = min(1000000, len(i_filt))
 
 plt.figure(figsize=(12, 4))
 plt.plot(i_filt[:n_samples], color="blue", linewidth=1.5, label="I(t) после свертки")
