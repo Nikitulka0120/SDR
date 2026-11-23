@@ -1,0 +1,23 @@
+#pragma once
+
+#include <vector>
+#include <cstdint>
+#include <cstddef>
+#include <atomic>
+
+struct TxBuffers
+{
+    std::vector<uint8_t> tx_bits;        // сырой буфер бит
+    std::vector<int16_t> mod_symbols;    // выход с маппера
+    std::vector<int16_t> upsampled_buff; // выход с нулями
+    std::vector<int16_t> tx_buff;        // готовый буфер на отправку
+};
+
+struct PlotData
+{
+    static constexpr size_t MAX_POINTS = 4096;
+    float i_samples[2][MAX_POINTS]{};
+    float q_samples[2][MAX_POINTS]{};
+    size_t count[2]{0, 0};
+    std::atomic<int> ready_idx{0};
+};

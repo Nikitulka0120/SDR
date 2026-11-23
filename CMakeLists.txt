@@ -54,6 +54,9 @@ set(MAIN_SOURCE_FILES
     src/main.cpp
     src/configure_sdr.cpp
     src/transmitter.cpp
+    src/sdr_backend.cpp
+    src/sdr_ui.cpp
+    src/sdr_settings_panel.cpp
 )
 
 # Добавляем исполняемый файл
