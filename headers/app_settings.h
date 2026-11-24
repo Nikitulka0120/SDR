@@ -13,6 +13,7 @@ struct AppSettings
     double sample_rate_msps = 1.0;
     double rx_gain_db = 0.0;
     double tx_gain_db = 89.0;
+    double bandwidth_hz = 1e6;
     std::atomic<bool> rf_settings_changed{false};
 
     // Modulation & DSP
@@ -43,6 +44,7 @@ struct AppSettings
         sample_rate_msps = cfg.rate / 1e6;
         rx_gain_db = cfg.rx_gain;
         tx_gain_db = cfg.tx_gain;
+        bandwidth_hz = cfg.band;
         mod_type_idx = (std::string(cfg.mod_type) == "qpsk") ? 1 : 0;
     }
 
@@ -50,6 +52,7 @@ struct AppSettings
     {
         rx_freq_mhz = 800.0;
         tx_freq_mhz = 750.0;
+        bandwidth_hz = 1e6;
         sample_rate_msps = 1.0;
         rx_gain_db = 0.0;
         tx_gain_db = 89.0;

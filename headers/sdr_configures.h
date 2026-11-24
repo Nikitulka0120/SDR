@@ -13,6 +13,7 @@ typedef struct
     double rate;
     double tx_gain;
     double rx_gain;
+    double band;
 } SDRconfig;
 
 typedef struct

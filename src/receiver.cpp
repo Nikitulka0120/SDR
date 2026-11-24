@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include <stdlib.h>
+#include <iostream>
 #include <math.h>
 #include "RX.h"
 
@@ -71,6 +72,8 @@ int ted(const int16_t *shaped_rx, size_t samples_in_pkg, int start_index)
     double error_in_samples = norm_error * (SPS / 2.0);
     if (power_accumulator == 0 || count == 0)
         return 0;
+
+    std::cout << std::round(error_in_samples) << std::endl;
     return static_cast<int>(std::round(error_in_samples));
 }
 

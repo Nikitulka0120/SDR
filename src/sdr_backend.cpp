@@ -2,6 +2,8 @@
 #include "TX.h"
 #include "RX.h"
 
+#define HAS_SDR
+
 #ifdef HAS_SDR
 #include <SoapySDR/Device.h>
 #include <SoapySDR/Formats.h>
@@ -90,7 +92,7 @@ void run_data_transmition(SDRconfig &SDR_config,
 
     // Открытие файла если режим sdr == rx
     FILE *file = nullptr;
-    FILE *shaped_file = nullptr;
+    // FILE *shaped_file = nullptr;
 #ifdef HAS_SDR
     if (strcmp(SDR_config.mode, "rx") == 0)
     {
@@ -102,14 +104,14 @@ void run_data_transmition(SDRconfig &SDR_config,
             stop_streaming_and_clear(&Soapy_config);
             return;
         }
-        const char *shaped_filename = "filtred_rx.pcm";
-        shaped_file = fopen(shaped_filename, "wb");
-        if (!shaped_file)
-        {
-            std::cerr << "Не удалось открыть файл filtred_rx.pcm для записи" << std::endl;
-            stop_streaming_and_clear(&Soapy_config);
-            return;
-        }
+        // const char *shaped_filename = "filtred_rx.pcm";
+        // shaped_file = fopen(shaped_filename, "wb");
+        // if (!shaped_file)
+        // {
+        //     std::cerr << "Не удалось открыть файл filtred_rx.pcm для записи" << std::endl;
+        //     stop_streaming_and_clear(&Soapy_config);
+        //     return;
+        // }
     }
 #else
     const char *sim_filename = "pluto1.pcm";
@@ -119,14 +121,14 @@ void run_data_transmition(SDRconfig &SDR_config,
         printf("Ошибка: не удалось открыть файл с записанными сэмплами: %s\n", sim_filename);
         return;
     }
-    const char *shaped_filename = "filtred_rx.pcm";
-    shaped_file = fopen(shaped_filename, "wb");
-    if (!shaped_file)
-    {
-        std::cerr << "Не удалось открыть файл filtred_rx.pcm для записи" << std::endl;
-        stop_streaming_and_clear(&Soapy_config);
-        return;
-    }
+    // const char *shaped_filename = "filtred_rx.pcm";
+    // shaped_file = fopen(shaped_filename, "wb");
+    // if (!shaped_file)
+    // {
+    //     std::cerr << "Не удалось открыть файл filtred_rx.pcm для записи" << std::endl;
+    //     stop_streaming_and_clear(&Soapy_config);
+    //     return;
+    // }
 #endif
     /* Количество прочитанных буфферов, для "Прореживания"
     передачи буферов */
@@ -144,6 +146,8 @@ void run_data_transmition(SDRconfig &SDR_config,
                 SoapySDRDevice_setFrequency(Soapy_config.sdr, SOAPY_SDR_TX, 0, settings.tx_freq_mhz * 1e6, nullptr);
                 SoapySDRDevice_setGain(Soapy_config.sdr, SOAPY_SDR_RX, 0, settings.rx_gain_db);
                 SoapySDRDevice_setGain(Soapy_config.sdr, SOAPY_SDR_TX, 0, settings.tx_gain_db);
+                SoapySDRDevice_setBandwidth(Soapy_config.sdr, SOAPY_SDR_RX, 0, settings.bandwidth_hz);
+                SoapySDRDevice_setBandwidth(Soapy_config.sdr, SOAPY_SDR_TX, 0, settings.bandwidth_hz);
             }
         }
 #endif
@@ -207,10 +211,10 @@ void run_data_transmition(SDRconfig &SDR_config,
 
             matched_filter(rx_buffer.data(), shaped_rx_buffer.data(), (size_t)sr);
 
-            if (shaped_file != NULL && sr > 0)
-            {
-                fwrite(shaped_rx_buffer.data(), 2 * sizeof(int16_t), (size_t)sr, shaped_file);
-            }
+            // if (shaped_file != NULL && sr > 0)
+            // {
+            //     fwrite(shaped_rx_buffer.data(), 2 * sizeof(int16_t), (size_t)sr, shaped_file);
+            // }
 
             int write_idx = 1 - plot_data.ready_idx.load(std::memory_order_acquire);
             size_t max_req = static_cast<size_t>(settings.display_points > 0 ? settings.display_points : PlotData::MAX_POINTS);
@@ -296,10 +300,10 @@ void run_data_transmition(SDRconfig &SDR_config,
     {
         fclose(file);
     }
-    if (shaped_file)
-    {
-        fclose(shaped_file);
-    }
+    // if (shaped_file)
+    // {
+    //     fclose(shaped_file);
+    // }
 }
 
 void shutdown_sdr_backend(SoapyConfig *Soapy_config)
