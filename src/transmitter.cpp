@@ -80,7 +80,7 @@ void convolution(const int16_t *in_upsampled, int16_t *out_shaped, size_t total_
             }
         }
 
-        out_shaped[2 * n] = (int16_t)acc_i;
-        out_shaped[2 * n + 1] = (int16_t)acc_q;
+out_shaped[2 * n] = (int16_t)(acc_i / SPS);
+out_shaped[2 * n + 1] = (int16_t)(acc_q / SPS);
     }
 }

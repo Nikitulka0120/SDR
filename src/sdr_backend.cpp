@@ -92,7 +92,7 @@ void run_data_transmition(SDRconfig &SDR_config,
 
     // Открытие файла если режим sdr == rx
     FILE *file = nullptr;
-    // FILE *shaped_file = nullptr;
+    FILE *shaped_file = nullptr;
 #ifdef HAS_SDR
     if (strcmp(SDR_config.mode, "rx") == 0)
     {
@@ -104,14 +104,14 @@ void run_data_transmition(SDRconfig &SDR_config,
             stop_streaming_and_clear(&Soapy_config);
             return;
         }
-        // const char *shaped_filename = "filtred_rx.pcm";
-        // shaped_file = fopen(shaped_filename, "wb");
-        // if (!shaped_file)
-        // {
-        //     std::cerr << "Не удалось открыть файл filtred_rx.pcm для записи" << std::endl;
-        //     stop_streaming_and_clear(&Soapy_config);
-        //     return;
-        // }
+        const char *shaped_filename = "filtred_rx.pcm";
+        shaped_file = fopen(shaped_filename, "wb");
+        if (!shaped_file)
+        {
+            std::cerr << "Не удалось открыть файл filtred_rx.pcm для записи" << std::endl;
+            stop_streaming_and_clear(&Soapy_config);
+            return;
+        }
     }
 #else
     const char *sim_filename = "pluto1.pcm";
@@ -121,19 +121,19 @@ void run_data_transmition(SDRconfig &SDR_config,
         printf("Ошибка: не удалось открыть файл с записанными сэмплами: %s\n", sim_filename);
         return;
     }
-    // const char *shaped_filename = "filtred_rx.pcm";
-    // shaped_file = fopen(shaped_filename, "wb");
-    // if (!shaped_file)
-    // {
-    //     std::cerr << "Не удалось открыть файл filtred_rx.pcm для записи" << std::endl;
-    //     stop_streaming_and_clear(&Soapy_config);
-    //     return;
-    // }
+    const char *shaped_filename = "filtred_rx.pcm";
+    shaped_file = fopen(shaped_filename, "wb");
+    if (!shaped_file)
+    {
+        std::cerr << "Не удалось открыть файл filtred_rx.pcm для записи" << std::endl;
+        stop_streaming_and_clear(&Soapy_config);
+        return;
+    }
 #endif
     /* Количество прочитанных буфферов, для "Прореживания"
     передачи буферов */
     size_t buffers_read = 0;
-    int64_t power_thresh = 150;
+    int64_t power_thresh = 0;
     // Основной цикл, tx читает и передает, rx читает и пишет в файл
     while (running)
     {
@@ -211,10 +211,10 @@ void run_data_transmition(SDRconfig &SDR_config,
 
             matched_filter(rx_buffer.data(), shaped_rx_buffer.data(), (size_t)sr);
 
-            // if (shaped_file != NULL && sr > 0)
-            // {
-            //     fwrite(shaped_rx_buffer.data(), 2 * sizeof(int16_t), (size_t)sr, shaped_file);
-            // }
+            if (shaped_file != NULL && sr > 0)
+            {
+                fwrite(shaped_rx_buffer.data(), 2 * sizeof(int16_t), (size_t)sr, shaped_file);
+            }
 
             int write_idx = 1 - plot_data.ready_idx.load(std::memory_order_acquire);
             size_t max_req = static_cast<size_t>(settings.display_points > 0 ? settings.display_points : PlotData::MAX_POINTS);
@@ -300,10 +300,10 @@ void run_data_transmition(SDRconfig &SDR_config,
     {
         fclose(file);
     }
-    // if (shaped_file)
-    // {
-    //     fclose(shaped_file);
-    // }
+    if (shaped_file)
+    {
+        fclose(shaped_file);
+    }
 }
 
 void shutdown_sdr_backend(SoapyConfig *Soapy_config)

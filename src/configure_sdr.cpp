@@ -17,13 +17,13 @@ int set_params(int argc, char *argv[], SDRconfig *Config)
     if (strcasecmp(argv[1], "tx") == 0)
     {
         strcpy(Config->mode, "tx");
-        Config->rx_freq = 800e6;
-        Config->tx_freq = 750e6;
+        Config->rx_freq = 750e6;
+        Config->tx_freq = 800e6;
         Config->rate = 1e6;
-        Config->tx_gain = 89.0;
+        Config->tx_gain = 50.0;
         Config->rx_gain = 0.0;
-        Config->band = 1e6;
-        strcpy(Config->uri, "usb:3.4.5");
+        Config->band = 200e3;
+        strcpy(Config->uri, "usb:3.2.5");
     }
     else if (strcasecmp(argv[1], "rx") == 0)
     {
@@ -31,10 +31,10 @@ int set_params(int argc, char *argv[], SDRconfig *Config)
         Config->rx_freq = 800e6;
         Config->tx_freq = 750e6;
         Config->rate = 1e6;
-        Config->tx_gain = 89.0;
+        Config->tx_gain = 50.0;
         Config->rx_gain = 0.0;
-        Config->band = 1e6;
-        strcpy(Config->uri, "usb:3.6.5");
+        Config->band = 200e3;
+        strcpy(Config->uri, "usb:3.2.5");
     }
     else
     {
