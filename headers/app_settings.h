@@ -11,9 +11,9 @@ struct AppSettings
     double rx_freq_mhz = 800.0;
     double tx_freq_mhz = 750.0;
     double sample_rate_msps = 1.0;
-    double rx_gain_db = 0.0;
-    double tx_gain_db = 50.0;
-    double bandwidth_hz = 200e3;
+    double rx_gain_db = 40.0;
+    double tx_gain_db = 60.0;
+    double bandwidth_hz = 1e6;
     std::atomic<bool> rf_settings_changed{false};
 
     // Modulation & DSP
@@ -52,10 +52,10 @@ struct AppSettings
     {
         rx_freq_mhz = 800.0;
         tx_freq_mhz = 750.0;
-        bandwidth_hz = 200e3;
+        bandwidth_hz = 1e6;
         sample_rate_msps = 1.0;
-        rx_gain_db = 0.0;
-        tx_gain_db = 50.0;
+        rx_gain_db = 40.0;
+        tx_gain_db = 60.0;
         mod_type_idx = 0;
         strncpy(tx_message, "Hello_world!", sizeof(tx_message) - 1);
         tx_amplitude = 1500;

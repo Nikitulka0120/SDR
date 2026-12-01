@@ -73,13 +73,13 @@ void run_data_transmition(SDRconfig &SDR_config,
 
     TxBuffers tx;
     tx.tx_bits.resize(num_bits);
-    tx.mod_symbols.resize(2 * num_symbols);
-    tx.upsampled_buff.resize(2 * total_samples);
-    tx.tx_buff.resize(2 * total_samples);
+    tx.mod_symbols.resize(num_symbols);
+    tx.upsampled_buff.resize(total_samples);
+    tx.tx_buff.resize(total_samples);
 
-    std::vector<int16_t> rx_buffer(2 * rx_mtu);        // Буфер приема
-    std::vector<int16_t> shaped_rx_buffer(2 * rx_mtu); // Буфер после свертки на приеме
-    std::vector<int16_t> time_synced_buff((2 * total_samples) / SPS);
+    std::vector<std::complex<int16_t>> rx_buffer(rx_mtu);               // Буфер приема
+    std::vector<std::complex<int16_t>> shaped_rx_buffer(rx_mtu);        // Буфер после свертки на приеме
+    std::vector<std::complex<int16_t>> time_synced_buff(total_samples / SPS);
 
 #ifdef HAS_SDR
     SoapySDRDevice_activateStream(Soapy_config.sdr, Soapy_config.rxStream, 0, 0, 0);
@@ -168,27 +168,30 @@ void run_data_transmition(SDRconfig &SDR_config,
             continue;
         }
 
-        std::cout << "Buffer: " << buffers_read
-                  << " - Samples: " << sr
-                  << ", Flags: " << flags
-                  << ", Time: " << timeNs
-                  << ", TimeDiff: " << (timeNs - last_time)
-                  << '\n';
+        if (buffers_read % 100 == 0)
+        {
+            std::cout << "Buffer: " << buffers_read
+                      << " - Samples: " << sr
+                      << ", Flags: " << flags
+                      << ", Time: " << timeNs
+                      << ", TimeDiff: " << (timeNs - last_time)
+                      << '\n';
+        }
         // Пишем в файл ТОЛЬКО принятые RX-сэмплы на rx
         if ((strcmp(SDR_config.mode, "rx") == 0) && file != nullptr)
         {
-            fwrite(rx_buffer.data(), 2 * static_cast<size_t>(sr) * sizeof(int16_t), 1, file);
+            fwrite(rx_buffer.data(), sizeof(std::complex<int16_t>), static_cast<size_t>(sr), file);
         }
 #else
         // Чтение из записанного файла
-        size_t samples_read = fread(rx_buffer.data(), 2 * sizeof(int16_t), rx_mtu, file);
+        size_t samples_read = fread(rx_buffer.data(), sizeof(std::complex<int16_t>), rx_mtu, file);
 
         if (samples_read == 0)
         {
             if (feof(file))
             {
                 fseek(file, 0, SEEK_SET);
-                samples_read = fread(rx_buffer.data(), 2 * sizeof(int16_t), rx_mtu, file);
+                samples_read = fread(rx_buffer.data(), sizeof(std::complex<int16_t>), rx_mtu, file);
                 if (samples_read == 0)
                     break;
             }
@@ -213,7 +216,7 @@ void run_data_transmition(SDRconfig &SDR_config,
 
             if (shaped_file != NULL && sr > 0)
             {
-                fwrite(shaped_rx_buffer.data(), 2 * sizeof(int16_t), (size_t)sr, shaped_file);
+                fwrite(shaped_rx_buffer.data(), sizeof(std::complex<int16_t>), (size_t)sr, shaped_file);
             }
 
             int write_idx = 1 - plot_data.ready_idx.load(std::memory_order_acquire);
@@ -223,8 +226,8 @@ void run_data_transmition(SDRconfig &SDR_config,
 
             for (size_t k = 0; k < points_to_plot; ++k)
             {
-                plot_data.i_samples[write_idx][k] = static_cast<float>(rx_buffer[2 * k]);     // I
-                plot_data.q_samples[write_idx][k] = static_cast<float>(rx_buffer[2 * k + 1]); // Q
+                plot_data.i_samples[write_idx][k] = static_cast<float>(rx_buffer[k].real());     // I
+                plot_data.q_samples[write_idx][k] = static_cast<float>(rx_buffer[k].imag());     // Q
             }
 
             size_t samples_in_pkg = total_samples;
@@ -237,8 +240,8 @@ void run_data_transmition(SDRconfig &SDR_config,
                 plot_data.sym_count[write_idx] = sym_pts;
                 for (size_t k = 0; k < sym_pts; ++k)
                 {
-                    plot_data.sym_i[write_idx][k] = static_cast<float>(time_synced_buff[2 * k]);
-                    plot_data.sym_q[write_idx][k] = static_cast<float>(time_synced_buff[2 * k + 1]);
+                    plot_data.sym_i[write_idx][k] = static_cast<float>(time_synced_buff[k].real());
+                    plot_data.sym_q[write_idx][k] = static_cast<float>(time_synced_buff[k].imag());
                 }
             }
             else
@@ -254,8 +257,8 @@ void run_data_transmition(SDRconfig &SDR_config,
         {
             if (buffers_read % 2 == 0)
             {
-                // Время передачи: на 4 мс в будущее
-                long long tx_time = timeNs + (4 * 1000 * 1000);
+                // Время передачи: на 20 мс в будущее для надежной доставки через USB без опозданий
+                long long tx_time = timeNs + (20LL * 1000 * 1000);
 
                 bool use_qpsk = (settings.mod_type_idx == 1) || (strcmp(SDR_config.mod_type, "qpsk") == 0);
                 size_t eff_bits = use_qpsk ? (num_symbols * 2) : num_symbols;

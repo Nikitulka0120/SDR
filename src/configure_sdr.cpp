@@ -17,23 +17,23 @@ int set_params(int argc, char *argv[], SDRconfig *Config)
     if (strcasecmp(argv[1], "tx") == 0)
     {
         strcpy(Config->mode, "tx");
-        Config->rx_freq = 750e6;
         Config->tx_freq = 800e6;
+        Config->rx_freq = 750e6;
         Config->rate = 1e6;
-        Config->tx_gain = 50.0;
-        Config->rx_gain = 0.0;
-        Config->band = 200e3;
-        strcpy(Config->uri, "usb:3.2.5");
+        Config->tx_gain = 60.0;
+        Config->rx_gain = 35.0;
+        Config->band = 1e6;
+        strcpy(Config->uri, "usb:3.13.5");
     }
     else if (strcasecmp(argv[1], "rx") == 0)
     {
         strcpy(Config->mode, "rx");
-        Config->rx_freq = 800e6;
         Config->tx_freq = 750e6;
+        Config->rx_freq = 800e6;
         Config->rate = 1e6;
-        Config->tx_gain = 50.0;
-        Config->rx_gain = 0.0;
-        Config->band = 200e3;
+        Config->tx_gain = 60.0;
+        Config->rx_gain = 35.0;
+        Config->band = 1e6;
         strcpy(Config->uri, "usb:3.2.5");
     }
     else
@@ -50,6 +50,13 @@ int set_params(int argc, char *argv[], SDRconfig *Config)
     else
     {
         strcpy(Config->mod_type, "bpsk");
+    }
+
+    // Опциональный URI при передаче 4-м аргументом (например: ./main tx bpsk usb:3.2.5)
+    if (argc >= 4)
+    {
+        strncpy(Config->uri, argv[3], sizeof(Config->uri) - 1);
+        Config->uri[sizeof(Config->uri) - 1] = '\0';
     }
 
     printf("Конфигурация: Mode = %s, Modulation = %s, URI = %s\n",

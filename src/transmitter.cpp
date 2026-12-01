@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <cstdlib>
+#include <complex>
 #include "TX.h"
 
 static const int16_t h[SPS] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
@@ -18,52 +19,51 @@ void generate_bits(uint8_t *bits, size_t total_bits, const char *str, size_t str
 }
 
 // Маппер bpsk
-void map_bpsk(const uint8_t *bits, int16_t *buffer, size_t num_symbols)
+void map_bpsk(const uint8_t *bits, std::complex<int16_t> *buffer, size_t num_symbols)
 {
     for (size_t sym = 0; sym < num_symbols; sym++)
     {
         uint8_t bit = bits[sym];
-
-        buffer[2 * sym] = bit ? -TX_AMPLITUDE : TX_AMPLITUDE; // I
-        buffer[2 * sym + 1] = 0;                              // Q, в bpsk всегда 0
+        int16_t i_val = bit ? -TX_AMPLITUDE : TX_AMPLITUDE; // Real (I)
+        int16_t q_val = 0;                                  // Imag (Q), в bpsk всегда 0
+        buffer[sym] = std::complex<int16_t>(i_val, q_val);
     }
 }
 
 // Маппер qpsk
-void map_qpsk(const uint8_t *bits, int16_t *buffer, size_t num_symbols)
+void map_qpsk(const uint8_t *bits, std::complex<int16_t> *buffer, size_t num_symbols)
 {
     for (size_t sym = 0; sym < num_symbols; sym++)
     {
         uint8_t bit_i = bits[2 * sym];
         uint8_t bit_q = bits[2 * sym + 1];
 
-        buffer[2 * sym] = bit_i ? -TX_AMPLITUDE : TX_AMPLITUDE;     // I
-        buffer[2 * sym + 1] = bit_q ? -TX_AMPLITUDE : TX_AMPLITUDE; // Q
+        int16_t i_val = bit_i ? -TX_AMPLITUDE : TX_AMPLITUDE;     // Real (I)
+        int16_t q_val = bit_q ? -TX_AMPLITUDE : TX_AMPLITUDE;     // Imag (Q)
+        buffer[sym] = std::complex<int16_t>(i_val, q_val);
     }
 }
 
 // Первоначальная добивка нулями для апсемплинга
-void upsample_zeros(const int16_t *in_symbols, size_t num_symbols, int16_t *out_buffer, size_t sps)
+void upsample_zeros(const std::complex<int16_t> *in_symbols, size_t num_symbols, std::complex<int16_t> *out_buffer, size_t sps)
 {
     for (size_t sym = 0; sym < num_symbols; sym++)
     {
-        size_t base_idx = sym * sps * 2; // Номер символа * количество семплов на символ * 2 (т.к. комплексное)
+        size_t base_idx = sym * sps; // Номер символа * количество семплов на символ
 
-        // Сам комплексный символ (I и Q)
-        out_buffer[base_idx] = in_symbols[2 * sym];
-        out_buffer[base_idx + 1] = in_symbols[2 * sym + 1];
+        // Сам комплексный символ
+        out_buffer[base_idx] = in_symbols[sym];
 
-        // Добивка 9 нулями
+        // Добивка нулями
         for (size_t k = 1; k < sps; k++)
         {
-            out_buffer[base_idx + 2 * k] = 0;     // I
-            out_buffer[base_idx + 2 * k + 1] = 0; // Q
+            out_buffer[base_idx + k] = std::complex<int16_t>(0, 0);
         }
     }
 }
 
 // свертка
-void convolution(const int16_t *in_upsampled, int16_t *out_shaped, size_t total_samples)
+void convolution(const std::complex<int16_t> *in_upsampled, std::complex<int16_t> *out_shaped, size_t total_samples)
 {
     for (size_t n = 0; n < total_samples; n++)
     {
@@ -75,12 +75,11 @@ void convolution(const int16_t *in_upsampled, int16_t *out_shaped, size_t total_
             if (n >= k)
             {
                 size_t past_idx = n - k;
-                acc_i += in_upsampled[2 * past_idx] * h[k];     // I
-                acc_q += in_upsampled[2 * past_idx + 1] * h[k]; // Q
+                acc_i += in_upsampled[past_idx].real() * h[k]; // Расчет real (I)
+                acc_q += in_upsampled[past_idx].imag() * h[k]; // Расчет imag (Q)
             }
         }
 
-out_shaped[2 * n] = (int16_t)(acc_i / SPS);
-out_shaped[2 * n + 1] = (int16_t)(acc_q / SPS);
+        out_shaped[n] = std::complex<int16_t>((int16_t)acc_i, (int16_t)acc_q);
     }
 }

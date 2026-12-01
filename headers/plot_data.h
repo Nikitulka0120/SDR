@@ -4,13 +4,14 @@
 #include <cstdint>
 #include <cstddef>
 #include <atomic>
+#include <complex>
 
 struct TxBuffers
 {
-    std::vector<uint8_t> tx_bits;        // сырой буфер бит
-    std::vector<int16_t> mod_symbols;    // выход с маппера
-    std::vector<int16_t> upsampled_buff; // выход с нулями
-    std::vector<int16_t> tx_buff;        // готовый буфер на отправку
+    std::vector<uint8_t> tx_bits;                          // сырой буфер бит
+    std::vector<std::complex<int16_t>> mod_symbols;    // выход с маппера
+    std::vector<std::complex<int16_t>> upsampled_buff; // выход с нулями
+    std::vector<std::complex<int16_t>> tx_buff;        // готовый буфер на отправку
 };
 
 struct PlotData
