@@ -255,10 +255,10 @@ void run_data_transmition(SDRconfig &SDR_config,
 #ifdef HAS_SDR
         if (strcmp(SDR_config.mode, "tx") == 0)
         {
-            if (buffers_read % 2 == 0)
+            if (buffers_read % 10 == 0)
             {
-                // Время передачи: на 20 мс в будущее для надежной доставки через USB без опозданий
-                long long tx_time = timeNs + (20LL * 1000 * 1000);
+                // Время передачи: на 4 мс в будущее (период отправки 10 буферов = 19.2 мс при 1 MSPS)
+                long long tx_time = timeNs + (4LL * 1000 * 1000);
 
                 bool use_qpsk = (settings.mod_type_idx == 1) || (strcmp(SDR_config.mod_type, "qpsk") == 0);
                 size_t eff_bits = use_qpsk ? (num_symbols * 2) : num_symbols;
