@@ -53,7 +53,7 @@ int find_packet_start(const std::complex<int16_t> *shaped_rx, size_t total_sampl
     return -1;
 }
 
-int ted(const std::complex<int16_t> *shaped_rx, size_t samples_in_pkg, int start_index)
+int ted(const std::complex<int16_t> *shaped_rx, size_t samples_in_pkg, int start_index, double *raw_error_out)
 {
     int64_t error_accumulator = 0;
     size_t count = 0;
@@ -74,17 +74,25 @@ int ted(const std::complex<int16_t> *shaped_rx, size_t samples_in_pkg, int start
     }
 
     if (power_accumulator == 0 || count == 0)
+    {
+        if (raw_error_out) *raw_error_out = 0.0;
         return 0;
+    }
 
     double norm_error = (double)error_accumulator / (double)power_accumulator;
     double error_in_samples = norm_error * (SPS / 2.0);
 
+    if (raw_error_out) *raw_error_out = error_in_samples;
     return static_cast<int>(std::round(error_in_samples));
 }
 
-void error_correction(const std::complex<int16_t> *shaped_rx, std::complex<int16_t> *result_array, size_t samples_in_pkg, int start_index)
+void error_correction(const std::complex<int16_t> *shaped_rx, std::complex<int16_t> *result_array, size_t samples_in_pkg, int start_index, int *ted_error_out, double *ted_raw_error_out)
 {
-    int error = ted(shaped_rx, samples_in_pkg, start_index);
+    double raw_error = 0.0;
+    int error = ted(shaped_rx, samples_in_pkg, start_index, &raw_error);
+    if (ted_error_out) *ted_error_out = error;
+    if (ted_raw_error_out) *ted_raw_error_out = raw_error;
+
     size_t out_idx = 0;
     int max_i = static_cast<int>(samples_in_pkg) - SPS;
     for (int i = start_index; i < max_i; i += SPS)

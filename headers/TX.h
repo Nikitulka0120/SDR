@@ -1,5 +1,5 @@
 #pragma once
-#define TX_AMPLITUDE 1500
+#define TX_AMPLITUDE 12000
 #define SPS 10
 #include <cstdint>
 #include <cstddef>

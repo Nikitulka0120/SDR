@@ -125,6 +125,9 @@ void run_gui(PlotData &plot_data, AppSettings &settings)
         size_t num_syms = plot_data.sym_count[read_idx];
         const float *sym_i_ptr = plot_data.sym_i[read_idx];
         const float *sym_q_ptr = plot_data.sym_q[read_idx];
+        size_t num_ted = plot_data.ted_count[read_idx];
+        const float *ted_ptr = plot_data.ted_errors[read_idx];
+        const float *ted_raw_ptr = plot_data.ted_raw_errors[read_idx];
 
         // Окно Созвездия (Constellation)
         ImGui::Begin("Raw / Filtered IQ");
@@ -190,6 +193,28 @@ void run_gui(PlotData &plot_data, AppSettings &settings)
                     spec_q.LineWeight = settings.line_weight;
                     ImPlot::PlotLine("Q Component", q_ptr, static_cast<int>(num_points), 1.0, 0.0, spec_q);
                 }
+            }
+            ImPlot::EndPlot();
+        }
+        ImGui::End();
+
+        // Окно ошибки временной синхронизации (TED)
+        ImGui::Begin("TED Timing Error");
+        if (ImPlot::BeginPlot("##TedError", ImVec2(-1, -1), ImPlotFlags_Crosshairs))
+        {
+            ImPlot::SetupAxes("Packet Index", "Error [samples]");
+            ImPlot::SetupAxisLimits(ImAxis_Y1, -6.0, 6.0, ImPlotCond_Once);
+            if (num_ted > 0)
+            {
+                ImPlotSpec spec_raw;
+                spec_raw.LineWeight = settings.line_weight;
+                ImPlot::PlotLine("TED Error (raw)", ted_raw_ptr, static_cast<int>(num_ted), 1.0, 0.0, spec_raw);
+
+                ImPlotSpec spec_int;
+                spec_int.LineWeight = settings.line_weight;
+                spec_int.Marker = ImPlotMarker_Circle;
+                spec_int.MarkerSize = settings.marker_size;
+                ImPlot::PlotLine("TED Error (rounded)", ted_ptr, static_cast<int>(num_ted), 1.0, 0.0, spec_int);
             }
             ImPlot::EndPlot();
         }

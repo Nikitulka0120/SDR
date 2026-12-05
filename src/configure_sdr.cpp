@@ -112,7 +112,6 @@ int rx_tx_configure(SDRconfig *SDR_config, SoapyConfig *SOAPY_config)
     }
     if (SoapySDRDevice_setBandwidth(SOAPY_config->sdr, SOAPY_SDR_RX, 0, SDR_config->band) != 0) {
         printf("setBandwidth rx fail: %s\n", SoapySDRDevice_lastError());
-        // В зависимости от требований можно вернуть FAILURE или только вывести предупреждение
     }
     if (SoapySDRDevice_setSampleRate(SOAPY_config->sdr, SOAPY_SDR_TX, 0, SDR_config->rate) != 0)
     {

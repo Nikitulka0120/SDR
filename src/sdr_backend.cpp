@@ -3,6 +3,7 @@
 #include "RX.h"
 
 #define HAS_SDR
+// #define RECORD_FILES
 
 #ifdef HAS_SDR
 #include <SoapySDR/Device.h>
@@ -92,8 +93,11 @@ void run_data_transmition(SDRconfig &SDR_config,
 
     // Открытие файла если режим sdr == rx
     FILE *file = nullptr;
+#ifdef RECORD_FILES
     FILE *shaped_file = nullptr;
+#endif
 #ifdef HAS_SDR
+#ifdef RECORD_FILES
     if (strcmp(SDR_config.mode, "rx") == 0)
     {
         const char *filename_Rx = "pluto1.pcm";
@@ -113,6 +117,7 @@ void run_data_transmition(SDRconfig &SDR_config,
             return;
         }
     }
+#endif
 #else
     const char *sim_filename = "pluto1.pcm";
     file = fopen(sim_filename, "rb");
@@ -121,19 +126,25 @@ void run_data_transmition(SDRconfig &SDR_config,
         printf("Ошибка: не удалось открыть файл с записанными сэмплами: %s\n", sim_filename);
         return;
     }
+#ifdef RECORD_FILES
     const char *shaped_filename = "filtred_rx.pcm";
     shaped_file = fopen(shaped_filename, "wb");
     if (!shaped_file)
     {
         std::cerr << "Не удалось открыть файл filtred_rx.pcm для записи" << std::endl;
-        stop_streaming_and_clear(&Soapy_config);
+        fclose(file);
         return;
     }
+#endif
 #endif
     /* Количество прочитанных буфферов, для "Прореживания"
     передачи буферов */
     size_t buffers_read = 0;
     int64_t power_thresh = 0;
+    std::vector<float> ted_history;
+    std::vector<float> ted_raw_history;
+    ted_history.reserve(PlotData::MAX_TED_POINTS);
+    ted_raw_history.reserve(PlotData::MAX_TED_POINTS);
     // Основной цикл, tx читает и передает, rx читает и пишет в файл
     while (running)
     {
@@ -177,11 +188,13 @@ void run_data_transmition(SDRconfig &SDR_config,
                       << ", TimeDiff: " << (timeNs - last_time)
                       << '\n';
         }
+#ifdef RECORD_FILES
         // Пишем в файл ТОЛЬКО принятые RX-сэмплы на rx
         if ((strcmp(SDR_config.mode, "rx") == 0) && file != nullptr)
         {
             fwrite(rx_buffer.data(), sizeof(std::complex<int16_t>), static_cast<size_t>(sr), file);
         }
+#endif
 #else
         // Чтение из записанного файла
         size_t samples_read = fread(rx_buffer.data(), sizeof(std::complex<int16_t>), rx_mtu, file);
@@ -214,10 +227,12 @@ void run_data_transmition(SDRconfig &SDR_config,
 
             matched_filter(rx_buffer.data(), shaped_rx_buffer.data(), (size_t)sr);
 
+#ifdef RECORD_FILES
             if (shaped_file != NULL && sr > 0)
             {
                 fwrite(shaped_rx_buffer.data(), sizeof(std::complex<int16_t>), (size_t)sr, shaped_file);
             }
+#endif
 
             int write_idx = 1 - plot_data.ready_idx.load(std::memory_order_acquire);
             size_t max_req = static_cast<size_t>(settings.display_points > 0 ? settings.display_points : PlotData::MAX_POINTS);
@@ -233,7 +248,17 @@ void run_data_transmition(SDRconfig &SDR_config,
             size_t samples_in_pkg = total_samples;
             if (start_idx >= 0)
             {
-                error_correction(shaped_rx_buffer.data(), time_synced_buff.data(), samples_in_pkg, start_idx);
+                int ted_err = 0;
+                double ted_raw_err = 0.0;
+                error_correction(shaped_rx_buffer.data(), time_synced_buff.data(), samples_in_pkg, start_idx, &ted_err, &ted_raw_err);
+
+                if (ted_history.size() >= PlotData::MAX_TED_POINTS)
+                {
+                    ted_history.erase(ted_history.begin());
+                    ted_raw_history.erase(ted_raw_history.begin());
+                }
+                ted_history.push_back(static_cast<float>(ted_err));
+                ted_raw_history.push_back(static_cast<float>(ted_raw_err));
 
                 size_t num_symbols = total_samples / SPS; // количество символов в пакете
                 size_t sym_pts = std::min(num_symbols, PlotData::MAX_POINTS);
@@ -247,6 +272,13 @@ void run_data_transmition(SDRconfig &SDR_config,
             else
             {
                 plot_data.sym_count[write_idx] = 0;
+            }
+
+            plot_data.ted_count[write_idx] = ted_history.size();
+            for (size_t k = 0; k < ted_history.size(); ++k)
+            {
+                plot_data.ted_errors[write_idx][k] = ted_history[k];
+                plot_data.ted_raw_errors[write_idx][k] = ted_raw_history[k];
             }
 
             plot_data.ready_idx.store(write_idx, std::memory_order_release);
@@ -303,10 +335,12 @@ void run_data_transmition(SDRconfig &SDR_config,
     {
         fclose(file);
     }
+#ifdef RECORD_FILES
     if (shaped_file)
     {
         fclose(shaped_file);
     }
+#endif
 }
 
 void shutdown_sdr_backend(SoapyConfig *Soapy_config)
