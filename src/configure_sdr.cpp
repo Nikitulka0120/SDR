@@ -1,7 +1,8 @@
 #include "sdr_configures.h"
-#include <stdio.h>
-#include <string.h>
-#include <stdlib.h>
+#include <cstdio>
+#include <cstring>
+#include <cstdlib>
+#include <strings.h>
 
 // Настройка SDR в зависимости от переданных параметров
 int set_params(int argc, char *argv[], SDRconfig *Config)
@@ -16,22 +17,24 @@ int set_params(int argc, char *argv[], SDRconfig *Config)
     if (strcasecmp(argv[1], "tx") == 0)
     {
         strcpy(Config->mode, "tx");
-        Config->rx_freq = 750e6;
         Config->tx_freq = 800e6;
+        Config->rx_freq = 750e6;
         Config->rate = 1e6;
-        Config->tx_gain = 89.0;
-        Config->rx_gain = 30.0;
-        strcpy(Config->uri, "usb:3.13.5");
+        Config->tx_gain = 60.0;
+        Config->rx_gain = 35.0;
+        Config->band = 1e6;
+        strcpy(Config->uri, "usb:3.4.5");
     }
     else if (strcasecmp(argv[1], "rx") == 0)
     {
         strcpy(Config->mode, "rx");
-        Config->rx_freq = 800e6;
         Config->tx_freq = 750e6;
+        Config->rx_freq = 800e6;
         Config->rate = 1e6;
-        Config->tx_gain = 89.0;
-        Config->rx_gain = 30.0;
-        strcpy(Config->uri, "usb:3.12.5");
+        Config->tx_gain = 60.0;
+        Config->rx_gain = 35.0;
+        Config->band = 1e6;
+        strcpy(Config->uri, "usb:3.5.5");
     }
     else
     {
@@ -47,6 +50,13 @@ int set_params(int argc, char *argv[], SDRconfig *Config)
     else
     {
         strcpy(Config->mod_type, "bpsk");
+    }
+
+    // Опциональный URI при передаче 4-м аргументом (например: ./main tx bpsk usb:3.2.5)
+    if (argc >= 4)
+    {
+        strncpy(Config->uri, argv[3], sizeof(Config->uri) - 1);
+        Config->uri[sizeof(Config->uri) - 1] = '\0';
     }
 
     printf("Конфигурация: Mode = %s, Modulation = %s, URI = %s\n",
@@ -100,6 +110,9 @@ int rx_tx_configure(SDRconfig *SDR_config, SoapyConfig *SOAPY_config)
         printf("setFrequency rx fail: %s\n", SoapySDRDevice_lastError());
         return EXIT_FAILURE;
     }
+    if (SoapySDRDevice_setBandwidth(SOAPY_config->sdr, SOAPY_SDR_RX, 0, SDR_config->band) != 0) {
+        printf("setBandwidth rx fail: %s\n", SoapySDRDevice_lastError());
+    }
     if (SoapySDRDevice_setSampleRate(SOAPY_config->sdr, SOAPY_SDR_TX, 0, SDR_config->rate) != 0)
     {
         printf("setSampleRate tx fail: %s\n", SoapySDRDevice_lastError());
@@ -109,6 +122,9 @@ int rx_tx_configure(SDRconfig *SDR_config, SoapyConfig *SOAPY_config)
     {
         printf("setFrequency tx fail: %s\n", SoapySDRDevice_lastError());
         return EXIT_FAILURE;
+    }
+    if (SoapySDRDevice_setBandwidth(SOAPY_config->sdr, SOAPY_SDR_TX, 0, SDR_config->band) != 0) {
+        printf("setBandwidth tx fail: %s\n", SoapySDRDevice_lastError());
     }
     printf("SoapySDRDevice_getFrequency tx: %lf\n", SoapySDRDevice_getFrequency(SOAPY_config->sdr, SOAPY_SDR_TX, 0));
     return EXIT_SUCCESS;
@@ -168,3 +184,4 @@ int stop_streaming_and_clear(SoapyConfig *SOAPY_config)
     printf("test complete!\n");
     return EXIT_SUCCESS;
 }
+

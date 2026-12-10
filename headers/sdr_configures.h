@@ -2,6 +2,7 @@
 #include <SoapySDR/Device.h>
 #include <SoapySDR/Formats.h>
 
+
 typedef struct
 {
     char mode[16];        // tx rx
@@ -12,6 +13,7 @@ typedef struct
     double rate;
     double tx_gain;
     double rx_gain;
+    double band;
 } SDRconfig;
 
 typedef struct
